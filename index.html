@@ -105,7 +105,7 @@
             <!-- Step 0: Welcome -->
             <div id="step-0" class="step-content flex flex-col items-center text-center space-y-10 py-12">
                 <div class="space-y-4 flex flex-col items-center">
-                    <!-- 로고 이미지 (파일이 없으면 텍스트 로고 표시) -->
+                    <!-- 로고 이미지 -->
                     <img src="오스카CI_04LogoBLACK_1.png" 
                          onerror="this.style.display='none'; document.getElementById('fallback-logo').classList.remove('hidden');"
                          alt="OSKA" 
@@ -384,7 +384,7 @@
                     <div class="space-y-2 text-[13px] text-zinc-500 font-normal leading-relaxed">
                         <p>정확한 견적 정보 전달을 위해 본인의 연락처를 입력해 주세요.</p>
                         <p>작성해주신 연락처를 통해 카달로그 및 당사의 자료가 전송 될 예정입니다.</p>
-                        <p class="text-zinc-400 text-[11px]">※ 타인의 연락처를 무단으로 사용하는 행위는 형사 처벌의 대상이 될 수 있습니다.</p>
+                        <p class="text-red-500 text-[11px]">※ 타인의 연락처를 무단으로 사용하는 행위는 형사 처벌의 대상이 될 수 있습니다.</p>
                         <p class="pt-2 text-black font-medium">약 1분 내로 받아보실 수 있습니다!</p>
                     </div>
                 </div>
@@ -422,9 +422,15 @@
                     <div class="flex justify-between items-start"><span class="text-zinc-500">공간 목적</span><span id="summary-purpose" class="text-black font-medium text-right">-</span></div>
                     <div class="flex justify-between items-start"><span class="text-zinc-500">구성 항목</span><span id="summary-scale" class="text-black font-medium text-right">-</span></div>
                     <div class="flex justify-between items-start"><span class="text-zinc-500">공사 규모</span><span id="summary-size" class="text-black font-medium">-</span></div>
-                    <div class="pt-6 border-t border-zinc-100 flex justify-between items-baseline">
-                        <span class="text-[9px] uppercase tracking-widest text-zinc-400">Estimated Price</span>
-                        <span id="summary-price" class="text-2xl font-normal tracking-tighter">계산 중...</span>
+                    <div class="pt-6 border-t border-zinc-100 space-y-4">
+                        <div class="flex justify-between items-baseline">
+                            <span class="text-[9px] uppercase tracking-widest text-zinc-400">Estimated Price</span>
+                            <span id="summary-price" class="text-2xl font-normal tracking-tighter">계산 중...</span>
+                        </div>
+                        <p class="text-[10px] text-red-500 font-normal leading-relaxed text-center whitespace-pre-line">
+                            본 금액은 편의를 위해 산출된 대략적인 예상가입니다.
+                            고객님의 환경에 꼭 맞는 정확하고 섬세한 견적을 위해, 빠른 시일 내에 전담 담당자(혹은 각 지역의 지사장)가 직접 연락드려 친절히 안내해 드리겠습니다.
+                        </p>
                     </div>
                 </div>
                 
@@ -581,6 +587,9 @@
             submitBtn.disabled = true;
             submitBtn.textContent = "SENDING...";
 
+            // [중요] 이메일 보내기 전에 가격을 먼저 계산해야 함!
+            calculateEstimation();
+
             // 데이터 전송 파라미터 준비
             const templateParams = {
                 user_name: name,
@@ -591,7 +600,7 @@
                 area_size: selectionData.sizeStr,
                 lineup_type: selectionData.lineup,
                 mood_type: selectionData.mood,
-                estimated_price: `${selectionData.price.toLocaleString()}만 원`
+                estimated_price: `약 ${selectionData.price.toLocaleString()}만 원 ~`
             };
 
             // 1. 문자 발송 (Zapier Webhook - index.html의 로직 적용)
@@ -687,19 +696,36 @@
         }
 
         function calculateEstimation() {
-            let baseRate = 85;
-            if (selectionData.lineup === 'STAY') baseRate = 95;
-            else if (selectionData.lineup === 'STAY Tone&Tone') baseRate = 130;
-            else if (selectionData.lineup === 'AIREA') baseRate = 190;
-            else if (selectionData.lineup === 'OPERA') baseRate = 280;
-            const total = Math.round(baseRate * (selectionData.sizeVal / 3.3) * (1 + selectionData.scales.length * 0.12) / 10) * 10;
+            // 1. Step 03: Scale Price (개당 300만원)
+            let scalePrice = selectionData.scales.length * 300;
+
+            // 2. Step 05: Lineup Price (추가금)
+            let lineupPrice = 0;
+            if (selectionData.lineup === 'STAY') lineupPrice = 700;
+            else if (selectionData.lineup === 'STAY Tone&Tone') lineupPrice = 1000;
+            else if (selectionData.lineup === 'AIREA') lineupPrice = 1500;
+            else if (selectionData.lineup === 'OPERA') lineupPrice = 2000;
+
+            // 3. Step 06: Mood Price (추가금)
+            let moodPrice = 0;
+            if (selectionData.mood === '미니멀') moodPrice = 0;
+            else if (selectionData.mood === '모던') moodPrice = 200;
+            else if (selectionData.mood === '프리미엄') moodPrice = 500;
+
+            // 총합 계산
+            const total = scalePrice + lineupPrice + moodPrice;
             selectionData.price = total;
-            document.getElementById('summary-lineup').textContent = selectionData.lineup;
-            document.getElementById('summary-space').innerHTML = selectionData.spaces.join('<br>');
-            document.getElementById('summary-purpose').innerHTML = selectionData.purposes.join(', ');
-            document.getElementById('summary-scale').textContent = selectionData.scales.join(', ');
-            document.getElementById('summary-size').textContent = selectionData.sizeStr;
-            document.getElementById('summary-price').textContent = `약 ${total.toLocaleString()}만 원 ~`;
+
+            // UI 업데이트 (요소가 존재할 때만 실행)
+            const summaryPriceEl = document.getElementById('summary-price');
+            if (summaryPriceEl) {
+                document.getElementById('summary-lineup').textContent = selectionData.lineup;
+                document.getElementById('summary-space').innerHTML = selectionData.spaces.join('<br>');
+                document.getElementById('summary-purpose').innerHTML = selectionData.purposes.join(', ');
+                document.getElementById('summary-scale').textContent = selectionData.scales.join(', ');
+                document.getElementById('summary-size').textContent = selectionData.sizeStr;
+                summaryPriceEl.textContent = `약 ${total.toLocaleString()}만 원 ~`;
+            }
         }
 
         // 기본 폼 제출 방지 (로직은 validateStep7에서 처리함)
